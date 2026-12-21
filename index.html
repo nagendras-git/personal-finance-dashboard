@@ -176,6 +176,14 @@ details.sec .row > div:first-child { min-width:0; }
 .lg i { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
 .lg b { color:var(--text); font-weight:600; }
 </style>
+<style id="large-text-fix">
+/* Section names wrap instead of being cut off at larger text sizes */
+details.sec summary > .fund-name { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.25; padding:2px 0; }
+details.sec summary { align-items:center; }
+details.sec summary > .num, details.sec summary > .muted { white-space:nowrap; }
+/* Large text: a little smaller so rows keep enough room */
+html[data-size="l"] .app { zoom:1.08; }
+</style>
 <body>
 <div class="app"><div id="view"></div></div>
 <nav class="nav" id="nav">
