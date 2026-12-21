@@ -935,6 +935,14 @@ input[type=range].custom-range::-moz-range-track{background:transparent;height:4
 .cal-clear { padding:5px; border-top:1px solid var(--border2); text-align:center; font-size:0.72rem; color:var(--text3); cursor:pointer }
 .cal-clear:hover { color:var(--red) }
 </style>
+<style id="assets-bg-match">
+/* Assets block uses the same background as the Net Wealth hero card (--surface) */
+.sec-hdr-card:has(+ #sec-assets),
+#sec-assets,
+#sec-assets .cat-hdr-row { background: var(--surface) !important; }
+#sec-assets .cat-hdr-row:active,
+.sec-hdr-card:has(+ #sec-assets):active { background: var(--surface2) !important; }
+</style>
 </head>
 <body>
 
