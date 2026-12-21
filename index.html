@@ -154,6 +154,28 @@ html[data-size="l"] .app { zoom:1.12; }
 .choice small { display:block; font-size:12px; font-weight:400; color:var(--muted); margin-top:2px; }
 .choice:active { opacity:.7; }
 </style>
+<style id="type-select">
+.field select { width:100%; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--text); font-family:inherit; font-size:16px; }
+</style>
+<style id="toast-style">
+#toast { position:fixed; left:50%; bottom:112px; transform:translateX(-50%) translateY(16px); opacity:0; background:var(--text); color:var(--bg); padding:10px 16px; border-radius:12px; font-size:14px; font-weight:600; transition:opacity .25s, transform .25s; z-index:300; pointer-events:none; white-space:nowrap; }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+<style id="stats-align">
+details.sec summary { display:flex; align-items:center; gap:8px; }
+details.sec summary > * { flex:none; }
+details.sec summary > .fund-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+details.sec summary .num, details.sec .row .num { max-width:none; white-space:nowrap; }
+details.sec .row { align-items:flex-start; }
+details.sec .row > div:last-child { flex:none; white-space:nowrap; text-align:right; }
+details.sec .row > div:first-child { min-width:0; }
+</style>
+<style id="legend">
+.legend { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px; margin:0 0 14px; padding:0 12px; }
+.lg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+.lg i { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
+.lg b { color:var(--text); font-weight:600; }
+</style>
 <body>
 <div class="app"><div id="view"></div></div>
 <nav class="nav" id="nav">
@@ -168,7 +190,7 @@ html[data-size="l"] .app { zoom:1.12; }
 const KEY = 'goal-tracker-v1', PK = 'goal-tracker-prefs', OLD_KEY = 'wp_v6';
 
 const TYPES = {
-  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number']] },
+  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select']] },
   liab:   { one:'liability', add:'Add liability', list:'liabilities', f:[['name','Name','text'],['outstanding','Outstanding amount','number'],['emi','Monthly EMI','number']] },
   goal:   { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target amount','number'],['saved','Saved so far','number']] }
 };
@@ -184,6 +206,11 @@ const ICONS = {
   database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   download:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   upload:'<path d="M12 15V3M7 8l5-5 5 5M5 21h14"/>',
+  fund:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  coins:'<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/>',
+  banknote:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
+  box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'
 };
@@ -270,34 +297,65 @@ const rowWrap = (icon, name, sub, val, action) => `<div class="row" onclick="${a
   <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0"><span class="mico">${ic(icon)}</span>
   <div style="min-width:0"><div class="name">${name}</div><div class="sub">${sub}</div></div></div>
   <div class="num">${val}</div></div>`;
-const assetRow = a => rowWrap('wallet', esc(a.name), a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP', fmt(a.value), `openSheet('asset','${a.id}')`);
+const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP', fmt(a.value), `openSheet('asset','${a.id}')`);
 const liabRow = l => rowWrap('bank', esc(l.name), 'EMI ' + fmt(l.emi) + ' / month', fmt(l.outstanding), `openSheet('liab','${l.id}')`);
 
 // ── Stats ──
+const CATS = ['Mutual Funds','EPF','PPF','NPS','Gold ETF','Global Equity','Cash / Bank Savings','Other'];
+function catOf(a){
+  if (a.cat) return a.cat;
+  const n = (a.name || '').toLowerCase();
+  if (/\bepf|epfo|employee pf|\bpf\b/.test(n)) return 'EPF';
+  if (/\bppf/.test(n)) return 'PPF';
+  if (/\bnps\b/.test(n)) return 'NPS';
+  if (/gold/.test(n)) return 'Gold ETF';
+  if (/voo|s&p|global|nasdaq|international/.test(n)) return 'Global Equity';
+  if (/saving|\bfd\b|deposit|bank|cash|\brd\b/.test(n)) return 'Cash / Bank Savings';
+  if (/fund|index|equity|midcap|small ?cap|etf|nifty|arbitrage|balanced/.test(n)) return 'Mutual Funds';
+  return 'Other';
+}
+function groupOf(a){
+  const c = catOf(a);
+  return ['EPF', 'PPF', 'NPS'].includes(c) ? 'Retirement' : c;
+}
+const TYPE_ICON = { 'Mutual Funds':'fund', 'Retirement':'bank', 'EPF':'bank', 'PPF':'bank', 'NPS':'bank',
+  'Gold ETF':'coins', 'Global Equity':'globe', 'Cash / Bank Savings':'banknote', 'Other':'box' };
+const typeIcon = c => TYPE_ICON[c] || 'box';
 const FUND_COLORS = ['#5b9dff','#34d399','#f59e0b','#a78bfa','#f472b6','#22d3ee'];
 function stats(){
   const T = sum(db.assets, 'value');
-  const n = db.assets.length;
+  const groups = {};
+  db.assets.forEach(a => {
+    const c = groupOf(a);
+    if (!groups[c]) groups[c] = { name: c, total: 0, items: [] };
+    groups[c].total += Number(a.value) || 0;
+    groups[c].items.push(a);
+  });
+  const list = Object.values(groups).sort((x, y) => y.total - x.total);
+  const colorOf = c => FUND_COLORS[list.findIndex(g => g.name === c) % FUND_COLORS.length];
+  const pctTxt = v => T > 0 && v / T * 100 < 1 && v > 0 ? '<1%' : Math.floor(T > 0 ? v / T * 100 : 0) + '%';
   const R = 58, C = 2 * Math.PI * R;
   let offset = 0;
-  const arcs = db.assets.map((a, i) => {
-    const len = T > 0 ? (a.value / T) * C : 0;
-    const seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${FUND_COLORS[i % FUND_COLORS.length]}" stroke-width="16" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}"/>`;
+  const arcs = list.map(g => {
+    const len = T > 0 ? (g.total / T) * C : 0;
+    const seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${colorOf(g.name)}" stroke-width="16" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}"/>`;
     offset += len;
     return seg;
   }).join('');
-  const rows = db.assets.map((a, i) => {
-    const p = T > 0 ? a.value / T * 100 : 0;
-    const color = FUND_COLORS[i % FUND_COLORS.length];
-    return `<div class="fund">
-      <div class="fund-top"><span class="fund-name"><i class="sq" style="background:${color}"></i>${esc(a.name)}</span><span class="num">${fmt(a.value)}</span></div>
-      <div class="bar"><i style="width:${p}%;background:${color}"></i></div>
-      <div class="fund-sub"><span>${a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP'}</span><span>${p > 0 && p < 1 ? '<1%' : Math.floor(p) + '%'} of total</span></div>
-    </div>`;
-  }).join('');
+  const sections = list.map(g => `
+    <details class="sec" style="margin-bottom:8px">
+      <summary>
+        <span class="fund-name" style="flex:1"><span class="mico" style="width:30px;height:30px">${ic(typeIcon(g.name))}</span>${esc(g.name)}</span>
+        <span class="num" style="margin-left:6px">${fmt(g.total)}</span>
+        <span class="muted" style="font-size:12px;min-width:38px;text-align:right">${pctTxt(g.total)}</span>
+      </summary>
+      <div class="sec-body">
+        ${g.items.map(a => `<div class="row" style="cursor:default"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><span class="mico" style="width:30px;height:30px">${ic(typeIcon(catOf(a)))}</span><div style="min-width:0;flex:1"><div class="name">${esc(a.name)}</div><div class="sub">${g.name === 'Retirement' ? catOf(a) + ' · ' : ''}${a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP'}</div></div></div><div style="text-align:right;flex:none"><div class="num">${fmt(a.value)}</div><div class="sub">${pctTxt(a.value)}</div></div></div>`).join('')}
+      </div>
+    </details>`).join('');
   return `
     <div class="top"><div class="label">Overview</div><div class="title">Stats</div></div>
-    <div class="group-h"><b>Where your money sits</b><span class="muted" style="font-size:12px">% of total assets</span></div>
+    <div class="group-h"><b>Where your money sits</b><span class="muted" style="font-size:12px">by type</span></div>
     <div class="sec"><div class="sec-body">
       ${T > 0 ? `<div class="donut-wrap">
         <svg viewBox="0 0 140 140" width="150" height="150" style="transform:rotate(-90deg)">
@@ -305,10 +363,10 @@ function stats(){
         </svg>
         <div class="donut-c"><b>${fmt(T)}</b><span>total assets</span></div>
       </div>` : '<div class="empty">Add assets to see this</div>'}
+      <div class="legend">${list.map(g => `<span class="lg"><i style="background:${colorOf(g.name)}"></i>${esc(g.name)} <b>${pctTxt(g.total)}</b></span>`).join('')}</div>
       <div class="pad" style="border-top:0"><span class="muted">Total wealth</span><span class="num">${fmt(T)}</span></div>
-      ${rows}
-      <div class="pad"><span class="muted">Across ${n} asset${n === 1 ? '' : 's'}</span><span class="num">100%</span></div>
-    </div></div>`;
+    </div></div>
+    <div style="margin-top:12px">${sections || ''}</div>`;
 }
 
 // ── Settings ──
@@ -324,7 +382,7 @@ function settings(){
   <div class="card">
     <button class="btn" onclick="exportData()">${ic('download')}Export backup</button>
     <button class="btn" style="margin-top:8px" onclick="document.getElementById('imp').click()">${ic('upload')}Import backup</button>
-    <button class="btn danger" style="margin-top:8px" onclick="resetAll()">${ic('trash')}Reset all data</button>
+    <button class="btn danger" style="margin-top:8px" onclick="resetAll()">${ic('trash')}${armed === 'reset' ? 'Tap again to delete everything' : 'Reset all data'}</button>
   </div>`;
 }
 
@@ -332,11 +390,11 @@ function settings(){
 function openSheet(type, id){
   const T = TYPES[type], it = id ? db[T.list].find(x => x.id === id) || {} : {};
   const fields = T.f.map(([k, l, ty]) => `<div class="field"><label>${l}</label>
-    <input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}"></div>`).join('');
+    ${ty === 'select' ? `<select id="f-${k}">${CATS.map(c => `<option${catOf(it) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>` : `<input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}">`}</div>`).join('');
   document.getElementById('sheet').innerHTML = `<button class="sheet-x" onclick="closeSheet()" aria-label="Close">✕</button>
     <h2>${id ? 'Edit ' + T.one : T.add}</h2>${fields}
     <div style="display:flex;gap:8px;margin-top:6px">
-      ${id ? `<button class="btn danger" onclick="delItem('${type}','${id}')">Delete</button>` : ''}
+      ${id ? `<button class="btn danger" onclick="delItem('${type}','${id}')">${armed === 'del' ? 'Tap again to delete' : 'Delete'}</button>` : ''}
       <button class="btn primary" onclick="saveItem('${type}','${id || ''}')">Save</button>
     </div>`;
   document.getElementById('wrap').classList.add('open');
@@ -348,18 +406,30 @@ function openChooser(){
     <button class="choice" onclick="openSheet('liab')">${ic('bank')}<span>Liability<small>Home loan, car loan or other debt</small></span></button>`;
   document.getElementById('wrap').classList.add('open');
 }
+let armed = null, armTimer = null;
+function arm(key, fn, redraw){
+  if (armed === key) { armed = null; clearTimeout(armTimer); fn(); return; }
+  armed = key; redraw();
+  clearTimeout(armTimer);
+  armTimer = setTimeout(() => { if (armed === key) { armed = null; redraw(); } }, 3000);
+}
+function toast(msg){
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000);
+}
 function closeSheet(){ document.getElementById('wrap').classList.remove('open'); }
 function saveItem(type, id){
   const T = TYPES[type], o = {};
   T.f.forEach(([k, , ty]) => { const v = document.getElementById('f-' + k).value; o[k] = ty === 'number' ? (Number(v) || 0) : v.trim(); });
-  if (!o.name) { alert('Please enter a name'); return; }
+  if (!o.name) { toast('Please enter a name'); return; }
   if (id) Object.assign(db[T.list].find(x => x.id === id), o); else db[T.list].push({ id: uid(), ...o });
   save(); closeSheet(); render();
 }
 function delItem(type, id){
-  if (!confirm('Delete this item?')) return;
-  const T = TYPES[type]; db[T.list] = db[T.list].filter(x => x.id !== id);
-  save(); closeSheet(); render();
+  arm('del', () => { const T = TYPES[type]; db[T.list] = db[T.list].filter(x => x.id !== id); save(); closeSheet(); render(); toast('Deleted'); },
+      () => openSheet(type, id));
 }
 
 // ── Data ──
@@ -374,12 +444,14 @@ document.getElementById('imp').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    try { const d = JSON.parse(r.result); if (!d || typeof d !== 'object') throw 0; db = mapIn(d); save(); render(); alert('Backup imported'); }
-    catch(err) { alert('This file could not be read'); }
+    try { const d = JSON.parse(r.result); if (!d || typeof d !== 'object') throw 0; db = mapIn(d); save(); render(); toast('Backup imported'); }
+    catch(err) { toast('This file could not be read'); }
   };
   r.readAsText(f); e.target.value = '';
 });
-function resetAll(){ if (!confirm('Delete all assets, liabilities and goals?')) return; db = defaults(); save(); render(); }
+function resetAll(){
+  arm('reset', () => { db = defaults(); save(); render(); toast('All data reset'); }, () => render());
+}
 
 // ── Shell ──
 function render(){
