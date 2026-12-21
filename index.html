@@ -330,6 +330,8 @@ const TYPE_ICON = { 'Mutual Funds':'fund', 'Retirement':'bank', 'EPF':'bank', 'P
   'Gold ETF':'coins', 'Global Equity':'globe', 'Cash / Bank Savings':'banknote', 'Other':'box' };
 const typeIcon = c => TYPE_ICON[c] || 'box';
 const FUND_COLORS = ['#5b9dff','#34d399','#f59e0b','#a78bfa','#f472b6','#22d3ee'];
+const GROUP_COLOR = { 'Retirement':'#5b9dff', 'Mutual Funds':'#34d399', 'Gold ETF':'#f59e0b',
+  'Global Equity':'#a78bfa', 'Cash / Bank Savings':'#f472b6', 'Other':'#22d3ee' };
 function stats(){
   const T = sum(db.assets, 'value');
   const groups = {};
@@ -340,7 +342,7 @@ function stats(){
     groups[c].items.push(a);
   });
   const list = Object.values(groups).sort((x, y) => y.total - x.total);
-  const colorOf = c => FUND_COLORS[list.findIndex(g => g.name === c) % FUND_COLORS.length];
+  const colorOf = c => GROUP_COLOR[c] || '#8b93a1';
   const pctTxt = v => T > 0 && v / T * 100 < 1 && v > 0 ? '<1%' : Math.floor(T > 0 ? v / T * 100 : 0) + '%';
   const R = 58, C = 2 * Math.PI * R;
   let offset = 0;
