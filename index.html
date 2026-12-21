@@ -132,6 +132,28 @@ html[data-size="l"] body{font-size:17px}
 .add-pill .ic { width:16px; height:16px; stroke:currentColor; }
 .add-pill:active { opacity:.7; }
 </style>
+<style id="size-fix">
+html[data-size="s"] .app { zoom:0.92; }
+html[data-size="l"] .app { zoom:1.12; }
+/* Bottom bar: colour continues below it, less empty space above it */
+.nav::after { content:""; position:absolute; left:0; right:0; top:100%; height:80px; background:var(--surface); }
+.app { padding-bottom: calc(env(safe-area-inset-bottom,0px) + 96px) !important; }
+</style>
+<style id="add-pill-filled">
+.add-pill { background:#0A84FF !important; color:#ffffff !important; box-shadow:0 6px 16px -8px rgba(10,132,255,.6); }
+.add-pill .ic, .add-pill .ic * { color:#ffffff !important; stroke:#ffffff !important; }
+:root[data-theme="light"] .add-pill { background:#007AFF !important; color:#ffffff !important; }
+</style>
+<style id="chooser">
+.top-row { display:flex; justify-content:space-between; align-items:flex-start; }
+.plus-btn { width:40px; height:40px; border-radius:50%; border:0; background:#0A84FF; color:#fff; display:grid; place-items:center; cursor:pointer; flex:none; box-shadow:0 6px 16px -8px rgba(10,132,255,.6); }
+.plus-btn .ic { width:20px; height:20px; stroke:#fff; color:#fff; }
+:root[data-theme="light"] .plus-btn { background:#007AFF; }
+.choice { width:100%; display:flex; align-items:center; gap:14px; padding:14px; margin-bottom:10px; border:1px solid var(--line); border-radius:14px; background:transparent; color:var(--text); font-family:inherit; font-size:15px; font-weight:600; text-align:left; cursor:pointer; }
+.choice .ic { width:20px; height:20px; color:var(--muted); flex:none; }
+.choice small { display:block; font-size:12px; font-weight:400; color:var(--muted); margin-top:2px; }
+.choice:active { opacity:.7; }
+</style>
 <body>
 <div class="app"><div id="view"></div></div>
 <nav class="nav" id="nav">
@@ -210,14 +232,14 @@ function applyPrefs(){
 function setPref(k, v){ prefs[k] = v; try { localStorage.setItem(PK, JSON.stringify(prefs)); } catch(e){} applyPrefs(); render(); }
 
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night'; };
-const cell = (label, val, icon) => `<div class="cell"><div class="label lbl-ic">${ic(icon)}${label}</div><div class="gv">${val}</div></div>`;
+const cell = (label, val, icon, good = false) => `<div class="cell"><div class="label lbl-ic">${ic(icon)}${label}</div><div class="gv"${good ? ' style="color:var(--up)"' : ''}>${val}</div></div>`;
 
 // ── Home ──
 function home(){
   const A = sum(db.assets, 'value'), L = sum(db.liabilities, 'outstanding');
   const SIP = sum(db.assets, 'sip'), EMI = sum(db.liabilities, 'emi');
   return `
-  <div class="top"><div class="label">Good ${greet()}</div><div class="title">${esc(db.profile.name || 'Goal Tracker')}</div></div>
+  <div class="top top-row"><div><div class="label">Good ${greet()}</div><div class="title">${esc(db.profile.name || 'Goal Tracker')}</div></div><button class="plus-btn" onclick="openChooser()" aria-label="Add">${ic('plus')}</button></div>
   <div class="metrics">
     <div class="hero">
       <div class="label">Net wealth</div>
@@ -226,9 +248,9 @@ function home(){
     </div>
     <div class="grid">
       ${cell('Assets', fmt(A), 'wallet')}
-      ${cell('Liabilities', L ? fmt(L) : 'Zero debt', 'bank')}
+      ${cell('Liabilities', L ? fmt(L) : 'Zero debt', 'bank', !L)}
       ${cell('SIP / month', fmt(SIP), 'trend')}
-      ${cell('EMI / month', EMI ? fmt(EMI) : 'Debt-free', 'receipt')}
+      ${cell('EMI / month', EMI ? fmt(EMI) : 'Debt-free', 'receipt', !EMI)}
     </div>
   </div>
   ${section('assets', 'Assets', db.assets, assetRow, 'asset')}
@@ -317,6 +339,13 @@ function openSheet(type, id){
       ${id ? `<button class="btn danger" onclick="delItem('${type}','${id}')">Delete</button>` : ''}
       <button class="btn primary" onclick="saveItem('${type}','${id || ''}')">Save</button>
     </div>`;
+  document.getElementById('wrap').classList.add('open');
+}
+function openChooser(){
+  document.getElementById('sheet').innerHTML = `<button class="sheet-x" onclick="closeSheet()" aria-label="Close">✕</button>
+    <h2>Add to your plan</h2>
+    <button class="choice" onclick="openSheet('asset')">${ic('wallet')}<span>Asset<small>Bank, fund, gold, PPF or EPF</small></span></button>
+    <button class="choice" onclick="openSheet('liab')">${ic('bank')}<span>Liability<small>Home loan, car loan or other debt</small></span></button>`;
   document.getElementById('wrap').classList.add('open');
 }
 function closeSheet(){ document.getElementById('wrap').classList.remove('open'); }
