@@ -935,13 +935,88 @@ input[type=range].custom-range::-moz-range-track{background:transparent;height:4
 .cal-clear { padding:5px; border-top:1px solid var(--border2); text-align:center; font-size:0.72rem; color:var(--text3); cursor:pointer }
 .cal-clear:hover { color:var(--red) }
 </style>
-<style id="assets-bg-match">
-/* Assets block uses the same background as the Net Wealth hero card (--surface) */
-.sec-hdr-card:has(+ #sec-assets),
-#sec-assets,
-#sec-assets .cat-hdr-row { background: var(--surface) !important; }
-#sec-assets .cat-hdr-row:active,
-.sec-hdr-card:has(+ #sec-assets):active { background: var(--surface2) !important; }
+<style id="clean-minimal">
+/* ═══════════ CLEAN MINIMAL LAYER ═══════════ */
+:root:not([data-theme="light"]) {
+  --bg:#0d0d10; --surface:#141417; --surface2:#141417; --surface3:#1b1b20;
+  --border:#26263a; --border2:#26263a;
+  --text1:#f4f4fa; --text2:#b0b0cc; --text3:#8a8aa3;
+  --blue:#0A84FF; --green:#30D158; --red:#FF453A;
+}
+html, body { background:var(--bg) !important; }
+body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif !important; }
+
+/* Header: flat, no blur */
+.top-header { background:var(--bg) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; border-bottom:1px solid var(--border2) !important; box-shadow:none !important; }
+.hdr-name { font-size:1.4rem !important; font-weight:700 !important; }
+.hdr-greeting { color:var(--text3) !important; }
+
+/* All cards: one solid surface, one thin border, no shadow */
+.sec-hdr-card, .sec-body, .ios-group, .row-list-wrap, .goal-card, .sheet,
+#page-dashboard .container > div[style*="border-radius:var(--r-xl)"], #toast {
+  background:var(--surface) !important; border:1px solid var(--border) !important;
+  box-shadow:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+}
+.sec-hdr-card, .ios-group, .row-list-wrap, .goal-card { border-radius:16px !important; margin-bottom:10px !important; }
+#page-dashboard .container > div[style*="border-radius:var(--r-xl)"] { border-radius:16px !important; }
+.sec-hdr-card { padding:14px 16px !important; }
+.sec-hdr-card:active, .cat-hdr-row:active { background:var(--surface3) !important; }
+
+/* Assets / Liabilities: header and rows as one clean card, single hairlines */
+.sec-body { border-radius:16px !important; margin-top:-6px; padding:0 !important; overflow:hidden; }
+.cat-hdr-row { background:transparent !important; border:0 !important; border-radius:0 !important; padding:14px 16px !important; box-shadow:none !important; }
+.cat-hdr-row + .cat-hdr-row { border-top:1px solid var(--border2) !important; }
+.sec-body + .cat-hdr-row { border-top:0 !important; }
+.cat-hdr-icon { background:transparent !important; border:1px solid var(--border) !important; border-radius:8px !important; }
+
+/* Numbers: clear and readable */
+.cat-hdr-total, .cat-hdr-pct, .sec-badge { color:var(--blue) !important; font-weight:600 !important; }
+.sec-badge { background:transparent !important; border:1px solid var(--border) !important; }
+.sec-total { font-weight:600 !important; font-variant-numeric:tabular-nums; }
+.sec-hdr-title, .cat-hdr-label { font-weight:600 !important; color:var(--text1) !important; }
+#page-dashboard .lbl { color:var(--text3) !important; font-size:.7rem !important; font-weight:600 !important; letter-spacing:.04em !important; text-transform:uppercase; }
+#dash-networth { font-size:2.4rem !important; font-weight:700 !important; color:var(--green) !important; letter-spacing:-0.02em !important; }
+#cf-sip, #dash-assets-val { color:var(--green) !important; }
+#dash-liab-val, #cf-emi { color:var(--red) !important; }
+
+/* Buttons: plain */
+.btn-primary { background:var(--blue) !important; color:#fff !important; border:0 !important; border-radius:12px !important; font-weight:600 !important; box-shadow:none !important; }
+.btn-ghost, .add-row { background:transparent !important; border:1px solid var(--border) !important; border-radius:12px !important; color:var(--blue) !important; font-weight:600 !important; }
+.chip.on { background:var(--blue) !important; border-color:var(--blue) !important; color:#fff !important; }
+
+/* Bottom bar: solid, full width, same as original layout */
+.tab-bar { background:var(--surface) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; border-top:1px solid var(--border) !important; box-shadow:none !important; }
+.tab-item.active { color:var(--blue) !important; }
+.tab-item.active .tab-icon svg { stroke:var(--blue) !important; opacity:1 !important; }
+.tab-label { font-size:.68rem !important; font-weight:600 !important; }
+
+/* Sheets: flat */
+.sheet { border-radius:16px 16px 0 0 !important; border-bottom:0 !important; }
+.sheet-handle { background:var(--border) !important; }
+input, select, textarea { border-radius:10px !important; background:var(--surface3) !important; border:1px solid var(--border) !important; color:var(--text1) !important; }
+#toast { border-radius:10px !important; }
+/* ═══════════ END ═══════════ */
+</style>
+<style id="assets-border-fix">
+/* Assets body becomes its own card with the same thin border as the hero */
+#sec-assets {
+  margin-top:8px !important; margin-bottom:0 !important; padding:0 !important;
+  background:var(--surface) !important; border:1px solid var(--border) !important;
+  border-radius:16px !important; overflow:hidden !important;
+}
+#sec-assets > div:last-child { padding:4px 12px 12px !important; }
+#sec-assets .add-row { margin:0 !important; }
+#sec-assets .cat-hdr-row:first-child { border-top:0 !important; }
+.sec-hdr-card:has(+ #sec-assets) { margin-bottom:0 !important; }
+</style>
+<style id="asset-separators">
+/* Visible separators between every asset category and between items */
+.row-list-wrap { --sep:#33334a; }
+.row-list-wrap > .cat-hdr-row:not(:first-child) { border-top:1px solid var(--sep) !important; }
+.row-list-wrap .sec-body:not(.closed) { border-top:1px solid var(--sep) !important; }
+.row-list-wrap .row-item + .row-item { border-top:1px solid var(--sep) !important; }
+.row-list-wrap .row-item { border-bottom:0 !important; }
+.row-list-wrap .sec-body { border-radius:0 !important; border-left:0 !important; border-right:0 !important; border-bottom:0 !important; }
 </style>
 </head>
 <body>
