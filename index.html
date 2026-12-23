@@ -184,6 +184,10 @@ details.sec summary > .num, details.sec summary > .muted { white-space:nowrap; }
 /* Large text: a little smaller so rows keep enough room */
 html[data-size="l"] .app { zoom:1.08; }
 </style>
+<style id="category-groups">
+.cat-group { margin-bottom:14px; }
+.cat-h { display:flex; justify-content:space-between; align-items:baseline; padding:10px 4px 8px; margin-top:4px; border-bottom:1px solid var(--line, #383850); font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted, #8a8aa3); }
+</style>
 <body>
 <div class="app"><div id="view"></div></div>
 <nav class="nav" id="nav">
@@ -198,6 +202,7 @@ html[data-size="l"] .app { zoom:1.08; }
 const KEY = 'goal-tracker-v1', PK = 'goal-tracker-prefs', OLD_KEY = 'wp_v6';
 
 const TYPES = {
+  expense: { one:'expense', add:'Add expense', list:'expenses', f:[['name','Name','text'],['amount','Monthly amount','number']] },
   asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select']] },
   liab:   { one:'liability', add:'Add liability', list:'liabilities', f:[['name','Name','text'],['outstanding','Outstanding amount','number'],['emi','Monthly EMI','number']] },
   goal:   { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target amount','number'],['saved','Saved so far','number']] }
@@ -222,9 +227,13 @@ const ICONS = {
   plus:'<path d="M12 5v14M5 12h14"/>',
   trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'
 };
+Object.assign(ICONS, {
+  shield:`<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>`,
+  clock:`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`
+});
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const defaults = () => ({ profile:{name:''}, assets:[], liabilities:[], goals:[] });
+const defaults = () => ({ profile:{name:''}, assets:[], liabilities:[], expenses:[], goals:[] });
 const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum = (l, f) => l.reduce((t, i) => t + (Number(i[f]) || 0), 0);
@@ -243,6 +252,7 @@ function mapIn(d){
     profile: { name: d.profile?.name || '' },
     assets: (d.assets || []).map(a => ({ id:uid(), name:a.name||'', value:Number(a.value ?? a.currentValue)||0, sip:Number(a.sip)||0 })),
     liabilities: (d.liabilities || []).map(l => ({ id:uid(), name:l.name||'', outstanding:Number(l.outstanding)||0, emi:Number(l.emi)||0 })),
+    expenses: (d.expenses || []).map(e => ({ id:uid(), name:e.name||'', amount:Number(e.amount)||0 })),
     goals: (d.goals || []).map(g => ({ id:uid(), name:g.name||'', target:Number(g.target)||0, saved:Number(g.saved ?? g.current)||0 }))
   };
 }
@@ -273,6 +283,9 @@ const cell = (label, val, icon, good = false) => `<div class="cell"><div class="
 function home(){
   const A = sum(db.assets, 'value'), L = sum(db.liabilities, 'outstanding');
   const SIP = sum(db.assets, 'sip'), EMI = sum(db.liabilities, 'emi');
+  const EF = sum(db.assets.filter(a => catOf(a) === 'Cash / Bank Savings'), 'value');
+  const EXP = sum(db.expenses || [], 'amount');
+  const COVER = EXP ? EF / EXP : 0;
   return `
   <div class="top top-row"><div><div class="label">Good ${greet()}</div><div class="title">${esc(db.profile.name || 'Wealth Tracker')}</div></div><button class="plus-btn" onclick="openChooser()" aria-label="Add">${ic('plus')}</button></div>
   <div class="metrics">
@@ -286,26 +299,42 @@ function home(){
       ${cell('Liabilities', L ? fmt(L) : 'Zero debt', 'bank', !L)}
       ${cell('SIP / month', fmt(SIP), 'trend')}
       ${cell('EMI / month', EMI ? fmt(EMI) : 'Debt-free', 'receipt', !EMI)}
+      ${cell('Emergency fund', fmt(EF), 'shield')}
+      ${cell('Emergency cover', EXP ? COVER.toFixed(1) + ' months' : 'Add expenses', 'clock')}
     </div>
   </div>
   ${section('assets', 'Assets', db.assets, assetRow, 'asset')}
+  ${section('expenses', 'Expenses', db.expenses || [], expRow, 'expense')}
   ${db.liabilities.length ? section('liabilities', 'Liabilities', db.liabilities, liabRow, 'liab') : ''}
   <div class="foot">Your data stays on this device</div>`;
 }
 function section(key, title, list, rowFn, type){
   const open = openSecs[key] !== false;
   return `<details class="sec" ${open ? 'open' : ''} ontoggle="openSecs['${key}']=this.open">
-    <summary><span class="sec-title lbl-ic">${ic(type === 'asset' ? 'wallet' : 'bank')}${title}</span><span class="badge">${list.length}</span></summary>
+    <summary><span class="sec-title lbl-ic">${ic(type === 'asset' ? 'wallet' : type === 'expense' ? 'receipt' : 'bank')}${title}</span><span class="badge">${list.length}</span></summary>
     <div class="sec-body">
-      ${list.length ? list.map(rowFn).join('') : '<div class="empty">Nothing added yet</div>'}
+      ${list.length ? (key === 'assets' ? groupedAssets(list) : list.map(rowFn).join('')) : '<div class="empty">Nothing added yet</div>'}
+      ${key === 'assets' ? '<button class="zer-btn" onclick="openZerodhaImport()"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Upload Zerodha XLSX</button>' : ''}
+      ${key === 'expenses' && list.length ? `<div class="sec-total"><span>Total per month</span><span>${fmt(sum(list, 'amount'))}</span></div>` : ''}
       <button class="add-pill" onclick="openSheet('${type}')">${ic('plus')}${TYPES[type].add}</button>
     </div></details>`;
+}
+const CAT_ORDER = ['Mutual Funds','Retirement','Gold ETF','Global Equity','Cash / Bank Savings','Other'];
+function groupedAssets(list){
+  const T = sum(list, 'value'), g = {};
+  list.forEach(a => { const k = groupOf(a); (g[k] = g[k] || []).push(a); });
+  return CAT_ORDER.filter(k => g[k]).map(k => {
+    const items = g[k].slice().sort((x, y) => y.value - x.value), tot = sum(items, 'value');
+    const pct = T ? Math.round(tot / T * 100) : 0;
+    return `<div class="cat-group"><div class="cat-h"><span>${k}</span><span>${fmt(tot)} · ${pct}%</span></div>${items.map(assetRow).join('')}</div>`;
+  }).join('');
 }
 const rowWrap = (icon, name, sub, val, action) => `<div class="row" onclick="${action}">
   <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0"><span class="mico">${ic(icon)}</span>
   <div style="min-width:0"><div class="name">${name}</div><div class="sub">${sub}</div></div></div>
   <div class="num">${val}</div></div>`;
 const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP', fmt(a.value), `openSheet('asset','${a.id}')`);
+const expRow = e => rowWrap('receipt', esc(e.name), 'Monthly', fmt(e.amount), `openSheet('expense','${e.id}')`);
 const liabRow = l => rowWrap('bank', esc(l.name), 'EMI ' + fmt(l.emi) + ' / month', fmt(l.outstanding), `openSheet('liab','${l.id}')`);
 
 // ── Stats ──
@@ -474,5 +503,120 @@ document.getElementById('wrap').addEventListener('click', e => { if (e.target.id
 applyPrefs();
 render();
 </script>
+<style id="zerodha-import">
+.zer-btn { width:100%; margin:0 0 10px; padding:12px !important; border-radius:14px !important; font-weight:600 !important; }
+.zer-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line, #26263a); font-size:14px; }
+.zer-row input { width:18px; height:18px; flex:none; }
+.zer-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text1, #f4f4fa); }
+.zer-amt { font-weight:700; color:var(--text1, #f4f4fa); font-variant-numeric:tabular-nums; }
+</style>
+<script>
+/* ── Zerodha Kite XLSX import (Wealth Tracker) ── */
+let zerRows = [];
+function zerClean(raw){
+  return (raw||'').trim().replace(/\s*-\s*DIRECT\s*(PLAN)?\s*$/i,'').replace(/\s*-\s*GROWTH\s*$/i,'').replace(/-E$/,'').replace(/\s+/g,' ').trim();
+}
+function zerCategory(name, typeRaw){
+  const n = name.toLowerCase();
+  const isETF = typeRaw === 'etf' || /bees$|-e$/.test(n);
+  if (!isETF) return 'Mutual Funds';
+  if (/gold/.test(n)) return 'Gold ETF';
+  if (/nasdaq|s&p|sp500|hang\s?seng|fang|global|international|us\s?equity|n100|top50/.test(n)) return 'Global Equity';
+  return 'Other';
+}
+function zerParse(buf){
+  const wb = XLSX.read(buf, { type:'array' });
+  const out = [], seen = new Set();
+  wb.SheetNames.forEach(sn => {
+    if (sn === 'Combined') return;
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header:1, defval:'' });
+    let h = -1, hdr = [];
+    for (let i = 0; i < rows.length; i++){
+      const r = rows[i].map(c => String(c).toLowerCase().trim());
+      if (r.some(c => c === 'symbol' || c === 'scheme' || c === 'fund name')) { h = i; hdr = r; break; }
+    }
+    if (h < 0) return;
+    const col = (...keys) => { for (const k of keys){ const i = hdr.findIndex(x => x === k || x.includes(k)); if (i >= 0) return i; } return -1; };
+    const iName = col('symbol','scheme','fund name','instrument'), iQty = col('quantity available','quantity','qty','units');
+    const iLast = col('previous closing price','last price','closing price','current price','nav','ltp');
+    const iAvg = col('average price','avg price','average cost','avg cost');
+    const iType = col('instrument type','sector');
+    if (iName < 0 || iQty < 0) return;
+    for (let r = h + 1; r < rows.length; r++){
+      const raw = String(rows[r][iName] || '').trim();
+      if (!raw || raw === '-' || /^(total|grand total|summary)/i.test(raw)) continue;
+      const qty = parseFloat(String(rows[r][iQty]).replace(/[,\s]/g,'')) || 0;
+      if (qty <= 0) continue;
+      const last = iLast >= 0 ? parseFloat(String(rows[r][iLast]).replace(/[₹,\s]/g,'')) || 0 : 0;
+      const avg = iAvg >= 0 ? parseFloat(String(rows[r][iAvg]).replace(/[₹,\s]/g,'')) || 0 : 0;
+      const name = zerClean(raw);
+      if (seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      const type = iType >= 0 ? String(rows[r][iType]).toLowerCase() : '';
+      out.push({ name, cat: zerCategory(raw, type), value: Math.round(qty * (last || avg)) });
+    }
+  });
+  return out;
+}
+function zerLoadXLSX(){
+  return new Promise((res, rej) => {
+    if (window.XLSX) return res();
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('Could not load the Excel reader'));
+    document.head.appendChild(s);
+  });
+}
+function openZerodhaImport(){
+  zerRows = [];
+  document.getElementById('sheet').innerHTML = `<button class="sheet-x" onclick="closeSheet()" aria-label="Close">✕</button>
+    <h2>Import from Zerodha</h2>
+    <div class="card-sub">In Kite: Console → Reports → Holdings → Export (XLSX). Mutual funds and ETF holdings both work.</div>
+    <label class="btn btn-ghost" style="display:block;text-align:center;cursor:pointer;padding:12px">Choose XLSX file<input type="file" id="zer-file" accept=".xlsx,.xls" hidden></label>
+    <div id="zer-list"></div><div id="zer-actions"></div>`;
+  document.getElementById('zer-file').onchange = e => zerHandleFile(e.target.files[0]);
+  document.getElementById('wrap').classList.add('open');
+}
+async function zerHandleFile(file){
+  if (!file) return;
+  document.getElementById('zer-list').innerHTML = '<div class="empty">Reading file…</div>';
+  try { await zerLoadXLSX(); zerRows = zerParse(await file.arrayBuffer()); }
+  catch(err) { zerRows = []; toast('Could not read this file'); }
+  zerShow();
+}
+function zerShow(){
+  const list = document.getElementById('zer-list'), act = document.getElementById('zer-actions');
+  if (!zerRows.length){ list.innerHTML = '<div class="empty">No holdings found in this file</div>'; act.innerHTML = ''; return; }
+  list.innerHTML = `<div class="card-sub" style="margin-top:12px">${zerRows.length} found</div>` +
+    zerRows.map((r, i) => `<label class="zer-row"><input type="checkbox" checked data-i="${i}"><span class="zer-name">${esc(r.name)}</span><span class="zer-amt">${fmt(r.value)}</span></label>`).join('');
+  act.innerHTML = `<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="zerImport()">Import selected</button>`;
+}
+function zerImport(){
+  const picked = [...document.querySelectorAll('#zer-list input[type=checkbox]:checked')].map(c => zerRows[+c.dataset.i]);
+  if (!picked.length) { toast('Select at least one holding'); return; }
+  let added = 0, updated = 0;
+  picked.forEach(r => {
+    const ex = db.assets.find(a => (a.name || '').toLowerCase() === r.name.toLowerCase() && (a.platform || '') === 'Zerodha');
+    if (ex) { ex.value = r.value; ex.cat = r.cat; updated++; }
+    else { db.assets.push({ id: uid(), name: r.name, value: r.value, cat: r.cat, platform: 'Zerodha' }); added++; }
+  });
+  save(); closeSheet(); render();
+  toast(`${added} added, ${updated} updated`);
+}
+</script>
+<style id="zer-btn-style">
+.zer-btn { display:flex !important; align-items:center; justify-content:center; gap:8px; width:100% !important; box-sizing:border-box; margin:0 0 10px !important; padding:14px !important; border:0 !important; border-radius:16px !important; background:rgba(10,132,255,.16) !important; color:#5b9dff !important; font-family:inherit; font-size:15px !important; font-weight:600 !important; cursor:pointer; box-shadow:none !important; }
+.zer-btn svg { width:18px; height:18px; flex:none; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.zer-btn:active { opacity:.7; }
+body.light-theme .zer-btn { color:#0A84FF !important; background:rgba(10,132,255,.12) !important; }
+</style>
+<style id="section-header-badge">
+/* Section header: title on the left, count badge and chevron on the right */
+.sec > summary { display:flex !important; align-items:center; gap:8px; }
+.sec > summary .sec-title { flex:1; min-width:0; }
+.sec > summary .badge { margin-left:0; flex:none; }
+.sec-total { display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding:12px 0 0; border-top:1px solid var(--line, #383850); font-size:14px; font-weight:700; color:var(--text1, #f4f4fa); font-variant-numeric:tabular-nums; }
+</style>
 </body>
 </html>
