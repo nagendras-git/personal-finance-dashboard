@@ -193,6 +193,7 @@ html[data-size="l"] .app { zoom:1.08; }
 <nav class="nav" id="nav">
   <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>Home</button>
   <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>Stats</button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Plan</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
 </nav>
 <div class="sheet-wrap" id="wrap"><div class="sheet" id="sheet"></div></div>
@@ -203,9 +204,11 @@ const KEY = 'goal-tracker-v1', PK = 'goal-tracker-prefs', OLD_KEY = 'wp_v6';
 
 const TYPES = {
   expense: { one:'expense', add:'Add expense', list:'expenses', f:[['name','Name','text'],['amount','Monthly amount','number']] },
-  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select']] },
+  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select'],['efTarget','Emergency bucket target ₹ (0 = not in emergency fund)','number']] },
   liab:   { one:'liability', add:'Add liability', list:'liabilities', f:[['name','Name','text'],['outstanding','Outstanding amount','number'],['emi','Monthly EMI','number']] },
-  goal:   { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target amount','number'],['saved','Saved so far','number']] }
+  goal: { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target ₹','number'],['saved','Saved so far ₹','number'],['date','Target date','date']] },
+  insurance: { one:'policy', add:'Add policy', list:'insurance', f:[['name','Policy name','text'],['type','Type (Health, Term, Other)','text'],['insurer','Insurer','text'],['cover','Cover amount ₹','number'],['premium','Yearly premium ₹','number'],['renewal','Renewal date','text']] },
+  document: { one:'document', add:'Add document', list:'documents', f:[['name','Document (e.g. PAN, Passport)','text'],['where','Where it is kept','text']] },
 };
 
 const ICONS = {
@@ -231,9 +234,10 @@ Object.assign(ICONS, {
   shield:`<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>`,
   clock:`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`
 });
+Object.assign(ICONS, { target:`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>` });
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const defaults = () => ({ profile:{name:''}, assets:[], liabilities:[], expenses:[], goals:[] });
+const defaults = () => ({ profile:{name:''}, assets:[], liabilities:[], expenses:[], goals:[], insurance:[], documents:[] });
 const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum = (l, f) => l.reduce((t, i) => t + (Number(i[f]) || 0), 0);
@@ -252,6 +256,8 @@ function mapIn(d){
     profile: { name: d.profile?.name || '' },
     assets: (d.assets || []).map(a => ({ id:uid(), name:a.name||'', value:Number(a.value ?? a.currentValue)||0, sip:Number(a.sip)||0 })),
     liabilities: (d.liabilities || []).map(l => ({ id:uid(), name:l.name||'', outstanding:Number(l.outstanding)||0, emi:Number(l.emi)||0 })),
+    insurance: (d.insurance || []).map(x => ({ ...x, id: x.id || uid() })),
+    documents: (d.documents || []).map(x => ({ ...x, id: x.id || uid() })),
     expenses: (d.expenses || []).map(e => ({ id:uid(), name:e.name||'', amount:Number(e.amount)||0 })),
     goals: (d.goals || []).map(g => ({ id:uid(), name:g.name||'', target:Number(g.target)||0, saved:Number(g.saved ?? g.current)||0 }))
   };
@@ -280,10 +286,57 @@ const greet = () => { const h = new Date().getHours(); return h < 12 ? 'morning'
 const cell = (label, val, icon, good = false) => `<div class="cell"><div class="label lbl-ic">${ic(icon)}${label}</div><div class="gv"${good ? ' style="color:var(--up)"' : ''}>${val}</div></div>`;
 
 // ── Home ──
+function pctLabel(raw){ if (raw <= 0) return '0%'; if (raw < 1) return '&lt;1%'; return Math.min(100, Math.round(raw)) + '%'; }
+const BK_COLOR = ['#5b9dff','#34d399','#f59e0b','#a78bfa','#f472b6','#22d3ee'];
+function bucketsHTML(){
+  const B = db.assets.filter(a => (a.efTarget || 0) > 0);
+  if (!B.length) return '';
+  const EFT = sum(B, 'efTarget'), total = sum(B, 'value');
+  const base = Math.max(EFT, total);
+  const R = 58, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcs = B.map((a, k) => {
+    const len = (a.value || 0) / base * C;
+    const seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${BK_COLOR[k % BK_COLOR.length]}" stroke-width="16" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-off}"/>`;
+    off += len;
+    return seg;
+  }).join('');
+  const remain = (base - total) / base * C;
+  const missing = remain > 0 ? `<circle cx="70" cy="70" r="${R}" fill="none" stroke="#2a2a33" stroke-width="16" stroke-dasharray="${remain} ${C}" stroke-dashoffset="${-off}"/>` : '';
+  const donut = `<div class="bk-donut">
+      <svg viewBox="0 0 140 140" width="150" height="150" style="transform:rotate(-90deg)">${arcs}${missing}</svg>
+      <div class="bk-center"><b>${fmt(total)}</b><span>${pctLabel(total / EFT * 100)} of ${fmt(EFT)}</span></div>
+    </div>`;
+  const rows = B.map((a, k) => {
+    const raw = (a.value || 0) / a.efTarget * 100;
+    const p = Math.min(100, raw);
+    const bar = raw > 0 ? Math.max(1, p) : 0;
+    return `<div class="bk-row"><div class="bk-top"><span class="bk-left"><i class="bk-dot" style="background:${BK_COLOR[k % BK_COLOR.length]}"></i><span class="bk-name">${esc(a.name)}</span></span><span class="bk-pct">${pctLabel(raw)}</span></div>
+      <div class="bk-track"><i style="width:${bar}%;background:${BK_COLOR[k % BK_COLOR.length]}"></i></div>
+      <div class="bk-sub">${fmt(a.value)} of ${fmt(a.efTarget)}</div></div>`;
+  }).join('');
+  return `<div class="bk-card"><div class="bk-title">${ic('shield')}Emergency buckets</div>${donut}${rows}</div>`;
+}
+const insRow = i => rowWrap('shield', esc(i.name), esc([i.type, i.insurer].filter(Boolean).join(' · ')) + (i.renewal ? ' · renews ' + esc(i.renewal) : ''), fmt(i.cover || 0), `openSheet('insurance','${i.id}')`);
+const docRow = d => rowWrap('receipt', esc(d.name), 'Kept: ' + esc(d.where || 'not set'), '', `openSheet('document','${d.id}')`);
+const goalRow = g => { const p = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0;
+  return rowWrap('target', esc(g.name), fmt(g.saved || 0) + ' of ' + fmt(g.target || 0) + ' · ' + p + '%' + (g.date ? ' · by ' + esc(g.date) : ''), '', `openSheet('goal','${g.id}')`); };
+function planView(){
+  const shortG = (db.goals || []).filter(g => g.term !== 'long');
+  const longG = (db.goals || []).filter(g => g.term === 'long');
+  return `<div class="top"><div class="label">Plan</div><div class="title">Insurance, documents &amp; goals</div></div>
+  ${section('insurance', 'Insurance', db.insurance || [], insRow, 'insurance')}
+  ${section('documents', 'Documents', db.documents || [], docRow, 'document')}
+  ${section('shortgoals', 'Short-term goals', shortG, goalRow, 'goal')}
+  ${section('longgoals', 'Long-term goals', longG, goalRow, 'goal')}
+  <div class="foot">Your data stays on this device</div>`;
+}
 function home(){
   const A = sum(db.assets, 'value'), L = sum(db.liabilities, 'outstanding');
   const SIP = sum(db.assets, 'sip'), EMI = sum(db.liabilities, 'emi');
-  const EF = sum(db.assets.filter(a => catOf(a) === 'Cash / Bank Savings'), 'value');
+  const EFA = db.assets.filter(a => (a.efTarget || 0) > 0);
+  const EF = sum(EFA, 'value');
+  const EFT = sum(EFA, 'efTarget');
   const EXP = sum(db.expenses || [], 'amount');
   const COVER = EXP ? EF / EXP : 0;
   return `
@@ -299,24 +352,26 @@ function home(){
       ${cell('Liabilities', L ? fmt(L) : 'Zero debt', 'bank', !L)}
       ${cell('SIP / month', fmt(SIP), 'trend')}
       ${cell('EMI / month', EMI ? fmt(EMI) : 'Debt-free', 'receipt', !EMI)}
-      ${cell('Emergency fund', fmt(EF), 'shield')}
+      ${cell('Emergency fund', fmt(EF) + (EFT ? ' · ' + pctLabel(EF / EFT * 100) : ''), 'shield')}
       ${cell('Emergency cover', EXP ? COVER.toFixed(1) + ' months' : 'Add expenses', 'clock')}
     </div>
   </div>
+  ${bucketsHTML()}
   ${section('assets', 'Assets', db.assets, assetRow, 'asset')}
   ${section('expenses', 'Expenses', db.expenses || [], expRow, 'expense')}
   ${db.liabilities.length ? section('liabilities', 'Liabilities', db.liabilities, liabRow, 'liab') : ''}
   <div class="foot">Your data stays on this device</div>`;
 }
 function section(key, title, list, rowFn, type){
-  const open = openSecs[key] !== false;
+  const addPreset = key === 'shortgoals' ? "'short'" : key === 'longgoals' ? "'long'" : 'null';
+  const open = openSecs[key] === true;
   return `<details class="sec" ${open ? 'open' : ''} ontoggle="openSecs['${key}']=this.open">
-    <summary><span class="sec-title lbl-ic">${ic(type === 'asset' ? 'wallet' : type === 'expense' ? 'receipt' : 'bank')}${title}</span><span class="badge">${list.length}</span></summary>
+    <summary><span class="sec-title lbl-ic">${ic({ asset:'wallet', expense:'receipt', insurance:'shield', document:'receipt', goal:'target' }[type] || 'bank')}${title}</span><span class="badge">${list.length}</span></summary>
     <div class="sec-body">
       ${list.length ? (key === 'assets' ? groupedAssets(list) : list.map(rowFn).join('')) : '<div class="empty">Nothing added yet</div>'}
       ${key === 'assets' ? '<button class="zer-btn" onclick="openZerodhaImport()"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Upload Zerodha XLSX</button>' : ''}
-      ${key === 'expenses' && list.length ? `<div class="sec-total"><span>Total per month</span><span>${fmt(sum(list, 'amount'))}</span></div>` : ''}
-      <button class="add-pill" onclick="openSheet('${type}')">${ic('plus')}${TYPES[type].add}</button>
+      ${(key === 'expenses' || key === 'assets') && list.length ? `<div class="sec-total"><span>${key === 'assets' ? 'Total assets' : 'Total per month'}</span><span>${fmt(sum(list, key === 'assets' ? 'value' : 'amount'))}</span></div>` : ''}
+      <button class="add-pill" onclick="openSheet('${type}',null,${addPreset})">${ic('plus')}${TYPES[type].add}</button>
     </div></details>`;
 }
 const CAT_ORDER = ['Mutual Funds','Retirement','Gold ETF','Global Equity','Cash / Bank Savings','Other'];
@@ -333,7 +388,7 @@ const rowWrap = (icon, name, sub, val, action) => `<div class="row" onclick="${a
   <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0"><span class="mico">${ic(icon)}</span>
   <div style="min-width:0"><div class="name">${name}</div><div class="sub">${sub}</div></div></div>
   <div class="num">${val}</div></div>`;
-const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP', fmt(a.value), `openSheet('asset','${a.id}')`);
+const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), (a.efTarget ? 'Emergency bucket · target ' + fmt(a.efTarget) + ' · ' : '') + (a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP'), fmt(a.value), `openSheet('asset','${a.id}')`);
 const expRow = e => rowWrap('receipt', esc(e.name), 'Monthly', fmt(e.amount), `openSheet('expense','${e.id}')`);
 const liabRow = l => rowWrap('bank', esc(l.name), 'EMI ' + fmt(l.emi) + ' / month', fmt(l.outstanding), `openSheet('liab','${l.id}')`);
 
@@ -426,10 +481,16 @@ function settings(){
 }
 
 // ── Sheet (add / edit) ──
-function openSheet(type, id){
-  const T = TYPES[type], it = id ? db[T.list].find(x => x.id === id) || {} : {};
+function termSelect(it){
+  const t = it.term === 'long' ? 'long' : 'short';
+  return `<select id="f-term"><option value="short"${t === 'short' ? ' selected' : ''}>Short-term</option><option value="long"${t === 'long' ? ' selected' : ''}>Long-term</option></select>`;
+}
+let pendingTerm = null;
+function openSheet(type, id, preset){
+  pendingTerm = id ? null : (preset || null);
+  const T = TYPES[type], it = id ? (db[T.list].find(x => x.id === id) || {}) : (preset ? { term: preset } : {});
   const fields = T.f.map(([k, l, ty]) => `<div class="field"><label>${l}</label>
-    ${ty === 'select' ? `<select id="f-${k}">${CATS.map(c => `<option${catOf(it) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>` : `<input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}">`}</div>`).join('');
+    ${ty === 'select' ? (k === 'term' ? termSelect(it) : `<select id="f-${k}">${CATS.map(c => `<option${catOf(it) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>`) : `<input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}">`}</div>`).join('');
   document.getElementById('sheet').innerHTML = `<button class="sheet-x" onclick="closeSheet()" aria-label="Close">✕</button>
     <h2>${id ? 'Edit ' + T.one : T.add}</h2>${fields}
     <div style="display:flex;gap:8px;margin-top:6px">
@@ -463,7 +524,7 @@ function saveItem(type, id){
   const T = TYPES[type], o = {};
   T.f.forEach(([k, , ty]) => { const v = document.getElementById('f-' + k).value; o[k] = ty === 'number' ? (Number(v) || 0) : v.trim(); });
   if (!o.name) { toast('Please enter a name'); return; }
-  if (id) Object.assign(db[T.list].find(x => x.id === id), o); else db[T.list].push({ id: uid(), ...o });
+  if (id) Object.assign(db[T.list].find(x => x.id === id), o); else db[T.list].push({ id: uid(), ...(type === 'goal' ? { term: pendingTerm || 'short' } : {}), ...o });
   save(); closeSheet(); render();
 }
 function delItem(type, id){
@@ -495,7 +556,7 @@ function resetAll(){
 // ── Shell ──
 function render(){
   const v = document.getElementById('view');
-  v.innerHTML = tab === 'home' ? home() : tab === 'stats' ? stats() : settings();
+  v.innerHTML = tab === 'home' ? home() : tab === 'stats' ? stats() : tab === 'plan' ? planView() : settings();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
 }
 document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
@@ -617,6 +678,41 @@ body.light-theme .zer-btn { color:#0A84FF !important; background:rgba(10,132,255
 .sec > summary .sec-title { flex:1; min-width:0; }
 .sec > summary .badge { margin-left:0; flex:none; }
 .sec-total { display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding:12px 0 0; border-top:1px solid var(--line, #383850); font-size:14px; font-weight:700; color:var(--text1, #f4f4fa); font-variant-numeric:tabular-nums; }
+</style>
+<style id="emergency-buckets">
+.bk-card { background:var(--surface, #141417); border:1px solid var(--line, #383850); border-radius:18px; padding:14px 16px; margin-bottom:14px; }
+.bk-title { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted, #8a8aa3); margin-bottom:12px; }
+.bk-row { margin-bottom:14px; }
+.bk-row:last-child { margin-bottom:0; }
+.bk-top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:14px; font-weight:600; color:var(--text1, #f4f4fa); }
+.bk-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bk-pct { color:#5b9dff; font-weight:700; flex:none; }
+.bk-track { height:8px; border-radius:999px; background:var(--surface3, #2a2a33); margin:7px 0 5px; overflow:hidden; }
+.bk-track i { display:block; height:100%; background:#5b9dff; border-radius:999px; }
+.bk-sub { font-size:12px; color:var(--muted, #8a8aa3); }
+</style>
+<style id="sections-icons">
+.bk-title { display:flex; align-items:center; gap:6px; }
+.bk-title .ic { width:14px; height:14px; flex:none; }
+.bk-left { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+.bk-left .mico { width:30px; height:30px; flex:none; }
+.bk-left .mico .ic { width:15px; height:15px; }
+</style>
+<style id="bucket-donut">
+.bk-donut { position:relative; width:150px; height:150px; margin:6px auto 12px; }
+.bk-donut svg { display:block; }
+.bk-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.bk-center b { font-size:18px; font-weight:700; color:var(--text1, #f4f4fa); }
+.bk-center span { font-size:12px; color:var(--muted, #8a8aa3); }
+.bk-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px; margin:0 0 16px; }
+.bk-lg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted, #8a8aa3); }
+.bk-lg i { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
+.bk-lg b { color:var(--text1, #f4f4fa); font-weight:600; }
+</style>
+<style id="bucket-clean">
+.bk-dot { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
+.bk-left { gap:8px; }
+.bk-row { margin-bottom:16px; }
 </style>
 </body>
 </html>
