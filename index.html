@@ -201,12 +201,16 @@ html[data-size="l"] .app { zoom:1.08; }
 
 <script>
 window.FW = { view: localStorage.getItem('fw_view') || 'combined', who: null };
-const OWN_NAME = { nagendra: 'Nagendra', renuka: 'Renuka', joint: 'Joint' };
+function nameOf(k){
+  const p = ((db && db.profiles) || []).find(x => x.id === k);
+  return (p && p.name) || (k === 'renuka' ? 'Renuka' : 'Nagendra');
+}
+function viewName(){ return FW.view === 'combined' ? 'Family' : nameOf(FW.view); }
 function ownerOf(i){ return (i && i.owner) || 'nagendra'; }
-function ownerTag(i){ const o = ownerOf(i); if (o === 'joint') return 'Joint · '; if (FW.view === 'combined') return OWN_NAME[o] + ' · '; return ''; }
+function ownerTag(i){ const o = ownerOf(i); if (o === 'joint') return 'Joint · '; if (FW.view === 'combined') return nameOf(o) + ' · '; return ''; }
 function ownerSelect(it){
   const cur = it.owner || (FW.view === 'renuka' ? 'renuka' : 'nagendra');
-  return `<select id="f-owner">${[['nagendra','Nagendra'],['renuka','Renuka'],['joint','Joint']].map(([v,l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<select id="f-owner">${[['nagendra', nameOf('nagendra')], ['renuka', nameOf('renuka')], ['joint', 'Joint']].map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
 function viewDb(full){
   const keep = it => FW.view === 'combined' || ownerOf(it) === FW.view || ownerOf(it) === 'joint';
@@ -215,9 +219,16 @@ function viewDb(full){
   return out;
 }
 function switcherHTML(){
-  return `<div class="seg-switch">${[['nagendra','Nagendra'],['renuka','Renuka'],['combined','Combined']].map(([k,l]) => `<button class="${FW.view === k ? 'on' : ''}" onclick="setView('${k}')">${l}</button>`).join('')}</div>`;
+  return `<div class="seg-switch">${[['nagendra', nameOf('nagendra')], ['renuka', nameOf('renuka')], ['combined', 'Combined']].map(([k, l]) => `<button class="${FW.view === k ? 'on' : ''}" onclick="setView('${k}')">${esc(l)}</button>`).join('')}</div>`;
 }
 function setView(k){ FW.view = k; localStorage.setItem('fw_view', k); render(); }
+function setName(k, v){
+  const list = db.profiles || (db.profiles = []);
+  let p = list.find(x => x.id === k);
+  if (!p) { p = { id: k, name: '' }; list.push(p); }
+  p.name = v.trim() || (k === 'renuka' ? 'Renuka' : 'Nagendra');
+  save(); render();
+}
 </script>
 <script>
 const KEY = 'goal-tracker-v1', PK = 'goal-tracker-prefs', OLD_KEY = 'wp_v6';
@@ -257,7 +268,7 @@ Object.assign(ICONS, {
 Object.assign(ICONS, { target:`<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>` });
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const defaults = () => ({ profile:{name:''}, assets:[], liabilities:[], expenses:[], goals:[], insurance:[], documents:[] });
+const defaults = () => ({ profile:{name:''}, profiles:[{ id:'nagendra', name:'Nagendra' }, { id:'renuka', name:'Renuka' }], assets:[], liabilities:[], expenses:[], goals:[], insurance:[], documents:[] });
 const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum = (l, f) => l.reduce((t, i) => t + (Number(i[f]) || 0), 0);
@@ -278,6 +289,7 @@ function mapIn(d){
     liabilities: (d.liabilities || []).map(l => ({ id:uid(), name:l.name||'', outstanding:Number(l.outstanding)||0, emi:Number(l.emi)||0 })),
     insurance: (d.insurance || []).map(x => ({ ...x, id: x.id || uid() })),
     documents: (d.documents || []).map(x => ({ ...x, id: x.id || uid() })),
+    profiles: (d.profiles || []).map(p => ({ ...p })),
     expenses: (d.expenses || []).map(e => ({ id:uid(), name:e.name||'', amount:Number(e.amount)||0 })),
     goals: (d.goals || []).map(g => ({ id:uid(), name:g.name||'', target:Number(g.target)||0, saved:Number(g.saved ?? g.current)||0 }))
   };
@@ -360,7 +372,7 @@ function home(){
   const EXP = sum(db.expenses || [], 'amount');
   const COVER = EXP ? EF / EXP : 0;
   return `
-  <div class="top top-row"><div><div class="label">Good ${greet()}</div><div class="title">${esc(db.profile.name || 'Wealth Tracker')}</div></div><button class="plus-btn" onclick="openChooser()" aria-label="Add">${ic('plus')}</button></div>
+  <div class="top top-row"><div><div class="label">Good ${greet()}</div><div class="title">${esc(viewName())}</div></div><button class="plus-btn" onclick="openChooser()" aria-label="Add">${ic('plus')}</button></div>
   <div class="metrics">
     <div class="hero">
       <div class="label">Net wealth</div>
@@ -490,8 +502,7 @@ function settings(){
   <div class="group-h"><b class="lbl-ic">${ic('sun')}Appearance</b></div>
   <div class="card" style="padding:12px">${seg('theme', [['light','Light'],['dark','Dark'],['system','System']])}${seg('size', [['s','Small'],['m','Medium'],['l','Large']])}</div>
   <div class="group-h"><b class="lbl-ic">${ic('user')}Profile</b></div>
-  <div class="card"><div class="field"><label>Your name</label>
-    <input value="${esc(db.profile.name)}" onchange="db.profile.name=this.value;save();render()"></div></div>
+  <div class="card"><div class="field"><label>Person 1 name</label><input value="${esc(nameOf('nagendra'))}" onchange="setName('nagendra',this.value)"></div><div class="field"><label>Person 2 name</label><input value="${esc(nameOf('renuka'))}" onchange="setName('renuka',this.value)"></div></div>
   <div class="group-h"><b class="lbl-ic">${ic('database')}Data</b></div>
   <div class="card">
     <button class="btn" onclick="exportData()">${ic('download')}Export backup</button>
@@ -755,7 +766,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const fdb = getFirestore(app);
 const USERS = { 'tnagendra.cs@gmail.com': 'nagendra', 'gunnarenukadevi@gmail.com': 'renuka' };
-const COLS = ['assets', 'liabilities', 'expenses', 'goals', 'insurance', 'documents'];
+const COLS = ['profiles', 'assets', 'liabilities', 'expenses', 'goals', 'insurance', 'documents'];
 const itemRef = (c, id) => doc(fdb, 'households', 'main', c, id);
 const colRef = c => collection(fdb, 'households', 'main', c);
 
