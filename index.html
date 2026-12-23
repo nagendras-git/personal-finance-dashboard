@@ -685,13 +685,14 @@ function zerShow(){
   act.innerHTML = `<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="zerImport()">Import selected</button>`;
 }
 function zerImport(){
+  const zerOwner = FW.view === 'renuka' ? 'renuka' : 'nagendra';
   const picked = [...document.querySelectorAll('#zer-list input[type=checkbox]:checked')].map(c => zerRows[+c.dataset.i]);
   if (!picked.length) { toast('Select at least one holding'); return; }
   let added = 0, updated = 0;
   picked.forEach(r => {
-    const ex = db.assets.find(a => (a.name || '').toLowerCase() === r.name.toLowerCase() && (a.platform || '') === 'Zerodha');
+    const ex = db.assets.find(a => (a.name || '').toLowerCase() === r.name.toLowerCase() && (a.platform || '') === 'Zerodha' && ownerOf(a) === zerOwner);
     if (ex) { ex.value = r.value; ex.cat = r.cat; updated++; }
-    else { db.assets.push({ id: uid(), name: r.name, value: r.value, cat: r.cat, platform: 'Zerodha' }); added++; }
+    else { db.assets.push({ id: uid(), name: r.name, value: r.value, cat: r.cat, platform: 'Zerodha', owner: zerOwner }); added++; }
   });
   save(); closeSheet(); render();
   toast(`${added} added, ${updated} updated`);
