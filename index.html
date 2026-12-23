@@ -200,14 +200,34 @@ html[data-size="l"] .app { zoom:1.08; }
 <input type="file" id="imp" accept="application/json" hidden>
 
 <script>
+window.FW = { view: localStorage.getItem('fw_view') || 'nagendra', who: null };
+const OWN_NAME = { nagendra: 'Nagendra', renuka: 'Renuka', joint: 'Joint' };
+function ownerOf(i){ return (i && i.owner) || 'nagendra'; }
+function ownerTag(i){ const o = ownerOf(i); if (o === 'joint') return 'Joint · '; if (FW.view === 'combined') return OWN_NAME[o] + ' · '; return ''; }
+function ownerSelect(it){
+  const cur = it.owner || (FW.view === 'renuka' ? 'renuka' : 'nagendra');
+  return `<select id="f-owner">${[['nagendra','Nagendra'],['renuka','Renuka'],['joint','Joint']].map(([v,l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+}
+function viewDb(full){
+  const keep = it => FW.view === 'combined' || ownerOf(it) === FW.view || ownerOf(it) === 'joint';
+  const out = { ...full };
+  ['assets', 'goals', 'insurance'].forEach(c => { out[c] = (full[c] || []).filter(keep); });
+  return out;
+}
+function switcherHTML(){
+  return `<div class="seg-switch">${[['nagendra','Nagendra'],['renuka','Renuka'],['combined','Combined']].map(([k,l]) => `<button class="${FW.view === k ? 'on' : ''}" onclick="setView('${k}')">${l}</button>`).join('')}</div>`;
+}
+function setView(k){ FW.view = k; localStorage.setItem('fw_view', k); render(); }
+</script>
+<script>
 const KEY = 'goal-tracker-v1', PK = 'goal-tracker-prefs', OLD_KEY = 'wp_v6';
 
 const TYPES = {
   expense: { one:'expense', add:'Add expense', list:'expenses', f:[['name','Name','text'],['amount','Monthly amount','number']] },
-  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select'],['efTarget','Emergency bucket target ₹ (0 = not in emergency fund)','number']] },
+  asset:  { one:'asset', add:'Add asset', list:'assets', f:[['name','Name','text'],['value','Current value','number'],['sip','Monthly SIP','number'],['cat','Type','select'],['efTarget','Emergency bucket target ₹ (0 = not in emergency fund)','number'],['owner','Owner','select']] },
   liab:   { one:'liability', add:'Add liability', list:'liabilities', f:[['name','Name','text'],['outstanding','Outstanding amount','number'],['emi','Monthly EMI','number']] },
-  goal: { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target ₹','number'],['saved','Saved so far ₹','number'],['date','Target date','date']] },
-  insurance: { one:'policy', add:'Add policy', list:'insurance', f:[['name','Policy name','text'],['type','Type (Health, Term, Other)','text'],['insurer','Insurer','text'],['cover','Cover amount ₹','number'],['premium','Yearly premium ₹','number'],['renewal','Renewal date','text']] },
+  goal: { one:'goal', add:'Add goal', list:'goals', f:[['name','Goal','text'],['target','Target ₹','number'],['saved','Saved so far ₹','number'],['date','Target date','date'],['owner','Owner','select']] },
+  insurance: { one:'policy', add:'Add policy', list:'insurance', f:[['name','Policy name','text'],['type','Type (Health, Term, Other)','text'],['insurer','Insurer','text'],['cover','Cover amount ₹','number'],['premium','Yearly premium ₹','number'],['renewal','Renewal date','text'],['owner','Owner','select']] },
   document: { one:'document', add:'Add document', list:'documents', f:[['name','Document (e.g. PAN, Passport)','text'],['where','Where it is kept','text']] },
 };
 
@@ -317,10 +337,10 @@ function bucketsHTML(){
   }).join('');
   return `<div class="bk-card"><div class="bk-title">${ic('shield')}Emergency buckets</div>${donut}${rows}</div>`;
 }
-const insRow = i => rowWrap('shield', esc(i.name), esc([i.type, i.insurer].filter(Boolean).join(' · ')) + (i.renewal ? ' · renews ' + esc(i.renewal) : ''), fmt(i.cover || 0), `openSheet('insurance','${i.id}')`);
+const insRow = i => rowWrap('shield', esc(i.name), ownerTag(i) + esc([i.type, i.insurer].filter(Boolean).join(' · ')) + (i.renewal ? ' · renews ' + esc(i.renewal) : ''), fmt(i.cover || 0), `openSheet('insurance','${i.id}')`);
 const docRow = d => rowWrap('receipt', esc(d.name), 'Kept: ' + esc(d.where || 'not set'), '', `openSheet('document','${d.id}')`);
 const goalRow = g => { const p = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0;
-  return rowWrap('target', esc(g.name), fmt(g.saved || 0) + ' of ' + fmt(g.target || 0) + ' · ' + p + '%' + (g.date ? ' · by ' + esc(g.date) : ''), '', `openSheet('goal','${g.id}')`); };
+  return rowWrap('target', esc(g.name), ownerTag(g) + fmt(g.saved || 0) + ' of ' + fmt(g.target || 0) + ' · ' + p + '%' + (g.date ? ' · by ' + esc(g.date) : ''), '', `openSheet('goal','${g.id}')`); };
 function planView(){
   const shortG = (db.goals || []).filter(g => g.term !== 'long');
   const longG = (db.goals || []).filter(g => g.term === 'long');
@@ -388,7 +408,7 @@ const rowWrap = (icon, name, sub, val, action) => `<div class="row" onclick="${a
   <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0"><span class="mico">${ic(icon)}</span>
   <div style="min-width:0"><div class="name">${name}</div><div class="sub">${sub}</div></div></div>
   <div class="num">${val}</div></div>`;
-const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), (a.efTarget ? 'Emergency bucket · target ' + fmt(a.efTarget) + ' · ' : '') + (a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP'), fmt(a.value), `openSheet('asset','${a.id}')`);
+const assetRow = a => rowWrap(typeIcon(catOf(a)), esc(a.name), ownerTag(a) + (a.efTarget ? 'Emergency bucket · target ' + fmt(a.efTarget) + ' · ' : '') + (a.sip ? 'SIP ' + fmt(a.sip) + ' / month' : 'No SIP'), fmt(a.value), `openSheet('asset','${a.id}')`);
 const expRow = e => rowWrap('receipt', esc(e.name), 'Monthly', fmt(e.amount), `openSheet('expense','${e.id}')`);
 const liabRow = l => rowWrap('bank', esc(l.name), 'EMI ' + fmt(l.emi) + ' / month', fmt(l.outstanding), `openSheet('liab','${l.id}')`);
 
@@ -490,7 +510,7 @@ function openSheet(type, id, preset){
   pendingTerm = id ? null : (preset || null);
   const T = TYPES[type], it = id ? (db[T.list].find(x => x.id === id) || {}) : (preset ? { term: preset } : {});
   const fields = T.f.map(([k, l, ty]) => `<div class="field"><label>${l}</label>
-    ${ty === 'select' ? (k === 'term' ? termSelect(it) : `<select id="f-${k}">${CATS.map(c => `<option${catOf(it) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>`) : `<input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}">`}</div>`).join('');
+    ${ty === 'select' ? (k === 'owner' ? ownerSelect(it) : `<select id="f-${k}">${CATS.map(c => `<option${catOf(it) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>`) : `<input id="f-${k}" type="${ty}" value="${esc(it[k] ?? '')}">`}</div>`).join('');
   document.getElementById('sheet').innerHTML = `<button class="sheet-x" onclick="closeSheet()" aria-label="Close">✕</button>
     <h2>${id ? 'Edit ' + T.one : T.add}</h2>${fields}
     <div style="display:flex;gap:8px;margin-top:6px">
@@ -714,5 +734,130 @@ body.light-theme .zer-btn { color:#0A84FF !important; background:rgba(10,132,255
 .bk-left { gap:8px; }
 .bk-row { margin-bottom:16px; }
 </style>
+<style id="views">
+.seg-switch { display:flex; background:var(--surface, #141417); border:1px solid var(--line, #383850); border-radius:999px; padding:3px; margin:0 0 12px; }
+.seg-switch button { flex:1; border:0; background:transparent; color:var(--muted, #8a8aa3); padding:8px 6px; border-radius:999px; font-weight:600; font-size:14px; cursor:pointer; font-family:inherit; }
+.seg-switch button.on { background:#0A84FF; color:#fff; }
+</style>
+<div id="auth-gate" style="position:fixed;inset:0;z-index:5000;background:var(--bg,#0d0d10);display:flex;align-items:center;justify-content:center;padding:24px">
+  <div style="max-width:320px;text-align:center">
+    <div style="font-size:20px;font-weight:700;color:var(--text1,#f4f4fa)">Family Wealth</div>
+    <div id="auth-msg" style="font-size:14px;color:var(--muted,#8a8aa3);margin:10px 0 22px">Sign in with your Google account</div>
+    <button id="auth-btn" class="btn primary" style="width:100%">Sign in with Google</button>
+  </div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBBAPDFCcVDEVaIUtQ83vZZaxlE4mR_Bf0",
+  authDomain: "nagendra-renuka-wealth.firebaseapp.com",
+  projectId: "nagendra-renuka-wealth",
+  storageBucket: "nagendra-renuka-wealth.firebasestorage.app",
+  messagingSenderId: "232751795218",
+  appId: "1:232751795218:web:5faf149c240303d2dbdccb",
+  measurementId: "G-V79622EHLJ"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const fdb = getFirestore(app);
+const USERS = { 'tnagendra.cs@gmail.com': 'nagendra', 'gunnarenukadevi@gmail.com': 'renuka' };
+const COLS = ['assets', 'liabilities', 'expenses', 'goals', 'insurance', 'documents'];
+const itemRef = (c, id) => doc(fdb, 'households', 'main', c, id);
+const colRef = c => collection(fdb, 'households', 'main', c);
+
+const localSave = window.save;
+let applying = false, pushTimer = null, started = false;
+const lastSent = {}, ready = {}, unsubs = [];
+function msg(t){ const el = document.getElementById('auth-msg'); if (el) el.textContent = t; }
+
+// Each change is saved as its own record, so two people editing different items never overwrite each other
+window.save = function(){ localSave(); if (!applying) schedulePush(); };
+function schedulePush(){ clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = null; pushDiff(); }, 300); }
+function pushDiff(){
+  const who = FW.who || 'unknown';
+  COLS.forEach(col => {
+    if (!ready[col]) return;
+    const sent = lastSent[col] || (lastSent[col] = {});
+    const cur = {};
+    (db[col] || []).forEach(it => { cur[it.id] = it; });
+    Object.keys(cur).forEach(id => {
+      const j = JSON.stringify(cur[id]);
+      if (sent[id] !== j) {
+        sent[id] = j;
+        setDoc(itemRef(col, id), { ...cur[id], updatedBy: who, updatedAt: Date.now() }).catch(() => msg('Could not save. Check your connection.'));
+      }
+    });
+    Object.keys(sent).forEach(id => { if (!cur[id]) { delete sent[id]; deleteDoc(itemRef(col, id)).catch(() => {}); } });
+  });
+}
+
+// Bring in the shared records for one collection, and keep listening
+function listen(col){
+  unsubs.push(onSnapshot(colRef(col), snap => {
+    const items = snap.docs.map(d => { const { updatedBy, updatedAt, ...rest } = d.data(); return { ...rest, id: d.id }; });
+    if (!ready[col]) {
+      ready[col] = true;
+      if (!items.length && (db[col] || []).length) { lastSent[col] = {}; schedulePush(); return; }   // first time: upload this phone's data
+    }
+    if (pushTimer) return;   // a local change is on its way; it will arrive back as a snapshot
+    const sent = lastSent[col] = {};
+    items.forEach(it => { sent[it.id] = JSON.stringify(it); });
+    applying = true; db[col] = items; localSave(); applying = false;
+    render();
+  }, () => msg('Could not reach the shared data.')));
+}
+
+// Move the older single-copy data into the new per-item records, once
+async function migrateOld(){
+  try {
+    const snap = await getDoc(doc(fdb, 'households', 'main', 'state', 'data'));
+    if (!snap.exists()) return;
+    const remote = JSON.parse(snap.data().data || 'null');
+    if (remote && !(db.assets || []).length) db = { ...defaults(), ...remote };
+  } catch(e) {}
+}
+async function start(){
+  if (started) return;
+  started = true;
+  await migrateOld();
+  COLS.forEach(listen);
+}
+
+// The screen shows only the chosen view: Nagendra, Renuka or Combined
+const _render = window.render;
+window.render = function(){
+  const full = db;
+  db = viewDb(full);
+  try { _render(); } finally { db = full; }
+  const v = document.getElementById('view');
+  if (v && (tab === 'home' || tab === 'stats')) v.insertAdjacentHTML('afterbegin', switcherHTML());
+};
+
+document.getElementById('auth-btn').onclick = async () => {
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch(e){ msg('Sign-in was cancelled or failed. Try again.'); }
+};
+
+onAuthStateChanged(auth, user => {
+  const gate = document.getElementById('auth-gate');
+  const email = ((user && user.email) || '').toLowerCase();
+  if (user && USERS[email]) {
+    FW.who = USERS[email];
+    if (!localStorage.getItem('fw_view')) { FW.view = FW.who; localStorage.setItem('fw_view', FW.who); }
+    gate.style.display = 'none';
+    start();
+    render();
+  } else {
+    if (user) { signOut(auth); msg('This Google account is not on the family list.'); }
+    else msg('Sign in with your Google account');
+    gate.style.display = 'flex';
+    unsubs.splice(0).forEach(u => u());
+    started = false;
+  }
+});
+</script>
 </body>
 </html>
