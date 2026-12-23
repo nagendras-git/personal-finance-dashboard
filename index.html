@@ -200,7 +200,7 @@ html[data-size="l"] .app { zoom:1.08; }
 <input type="file" id="imp" accept="application/json" hidden>
 
 <script>
-window.FW = { view: localStorage.getItem('fw_view') || 'nagendra', who: null };
+window.FW = { view: localStorage.getItem('fw_view') || 'combined', who: null };
 const OWN_NAME = { nagendra: 'Nagendra', renuka: 'Renuka', joint: 'Joint' };
 function ownerOf(i){ return (i && i.owner) || 'nagendra'; }
 function ownerTag(i){ const o = ownerOf(i); if (o === 'joint') return 'Joint · '; if (FW.view === 'combined') return OWN_NAME[o] + ' · '; return ''; }
@@ -739,16 +739,8 @@ body.light-theme .zer-btn { color:#0A84FF !important; background:rgba(10,132,255
 .seg-switch button { flex:1; border:0; background:transparent; color:var(--muted, #8a8aa3); padding:8px 6px; border-radius:999px; font-weight:600; font-size:14px; cursor:pointer; font-family:inherit; }
 .seg-switch button.on { background:#0A84FF; color:#fff; }
 </style>
-<div id="auth-gate" style="position:fixed;inset:0;z-index:5000;background:var(--bg,#0d0d10);display:flex;align-items:center;justify-content:center;padding:24px">
-  <div style="max-width:320px;text-align:center">
-    <div style="font-size:20px;font-weight:700;color:var(--text1,#f4f4fa)">Family Wealth</div>
-    <div id="auth-msg" style="font-size:14px;color:var(--muted,#8a8aa3);margin:10px 0 22px">Sign in with your Google account</div>
-    <button id="auth-btn" class="btn primary" style="width:100%">Sign in with Google</button>
-  </div>
-</div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -761,7 +753,6 @@ const firebaseConfig = {
   measurementId: "G-V79622EHLJ"
 };
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
 const fdb = getFirestore(app);
 const USERS = { 'tnagendra.cs@gmail.com': 'nagendra', 'gunnarenukadevi@gmail.com': 'renuka' };
 const COLS = ['assets', 'liabilities', 'expenses', 'goals', 'insurance', 'documents'];
@@ -777,7 +768,7 @@ function msg(t){ const el = document.getElementById('auth-msg'); if (el) el.text
 window.save = function(){ localSave(); if (!applying) schedulePush(); };
 function schedulePush(){ clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = null; pushDiff(); }, 300); }
 function pushDiff(){
-  const who = FW.who || 'unknown';
+  const who = FW.view || 'family';
   COLS.forEach(col => {
     if (!ready[col]) return;
     const sent = lastSent[col] || (lastSent[col] = {});
@@ -836,28 +827,8 @@ window.render = function(){
   if (v && (tab === 'home' || tab === 'stats')) v.insertAdjacentHTML('afterbegin', switcherHTML());
 };
 
-document.getElementById('auth-btn').onclick = async () => {
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch(e){ msg('Sign-in was cancelled or failed. Try again.'); }
-};
-
-onAuthStateChanged(auth, user => {
-  const gate = document.getElementById('auth-gate');
-  const email = ((user && user.email) || '').toLowerCase();
-  if (user && USERS[email]) {
-    FW.who = USERS[email];
-    if (!localStorage.getItem('fw_view')) { FW.view = FW.who; localStorage.setItem('fw_view', FW.who); }
-    gate.style.display = 'none';
-    start();
-    render();
-  } else {
-    if (user) { signOut(auth); msg('This Google account is not on the family list.'); }
-    else msg('Sign in with your Google account');
-    gate.style.display = 'flex';
-    unsubs.splice(0).forEach(u => u());
-    started = false;
-  }
-});
+start();
+render();
 </script>
 </body>
 </html>
