@@ -766,7 +766,7 @@ body.light-theme .zer-btn { color:#0A84FF !important; background:rgba(10,132,255
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithRedirect, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBBAPDFCcVDEVaIUtQ83vZZaxlE4mR_Bf0",
@@ -855,7 +855,7 @@ window.render = function(){
 };
 
 document.getElementById('auth-btn').onclick = async () => {
-  try { await signInWithPopup(auth, provider); }
+  try { await signInWithRedirect(auth, provider); }
   catch(e){ msg('Sign-in was cancelled or failed. Try again.'); }
 };
 onAuthStateChanged(auth, user => {
