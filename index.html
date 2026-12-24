@@ -348,11 +348,12 @@ function bucketsHTML(){
     const raw = (a.value || 0) / a.efTarget * 100;
     const p = Math.min(100, raw);
     const bar = raw > 0 ? Math.max(1, p) : 0;
-    return `<div class="bk-row"><div class="bk-top"><span class="bk-left"><i class="bk-dot" style="background:${BK_COLOR[k % BK_COLOR.length]}"></i><span class="bk-name">${esc(a.name)}</span></span><span class="bk-pct">${pctLabel(raw)}</span></div>
-      <div class="bk-track"><i style="width:${bar}%;background:${BK_COLOR[k % BK_COLOR.length]}"></i></div>
+    return `<div class="bk-row"><div class="bk-top"><span class="bk-left"><span class="mico">${ic(typeIcon(catOf(a)))}</span><span class="bk-name">${esc(a.name)}</span></span><span class="bk-pct">${pctLabel(raw)}</span></div>
+      <div class="bk-track"><i style="width:${bar}%"></i></div>
       <div class="bk-sub">${fmt(a.value)} of ${fmt(a.efTarget)}</div></div>`;
   }).join('');
-  return `<div class="bk-card"><div class="bk-title">${ic('shield')}Emergency buckets</div>${donut}${rows}</div>`;
+    const legend = `<div class="bk-legend">${B.map((a, k) => `<span class="bk-lg"><i style="background:${BK_COLOR[k % BK_COLOR.length]}"></i>${esc(a.name)} <b>${pctLabel((a.value || 0) / a.efTarget * 100)}</b></span>`).join('')}</div>`;
+return `<div class="bk-card"><div class="bk-title">${ic('shield')}Emergency buckets</div>${donut}${legend}${rows}</div>`;
 }
 const insRow = i => rowWrap('shield', esc(i.name), ownerTag(i) + esc([i.type, i.insurer].filter(Boolean).join(' · ')) + (i.renewal ? ' · renews ' + esc(i.renewal) : ''), fmt(i.cover || 0), `openSheet('insurance','${i.id}')`);
 const docRow = d => rowWrap('receipt', esc(d.name), 'Kept: ' + esc(d.where || 'not set'), '', `openSheet('document','${d.id}')`);
@@ -848,5 +849,14 @@ start();
 render();
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
+<style id="bucket-icons">
+.bk-left { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+.bk-left .mico { width:30px; height:30px; flex:none; }
+.bk-left .mico .ic { width:15px; height:15px; }
+.bk-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px; margin:0 0 16px; }
+.bk-lg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted, #8a8aa3); }
+.bk-lg i { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
+.bk-lg b { color:var(--text1, #f4f4fa); font-weight:600; }
+</style>
 </body>
 </html>
