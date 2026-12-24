@@ -690,18 +690,29 @@ function zerShow(){
     zerRows.map((r, i) => `<label class="zer-row"><input type="checkbox" checked data-i="${i}"><span class="zer-name">${esc(r.name)}</span><span class="zer-amt">${fmt(r.value)}</span></label>`).join('');
   act.innerHTML = `<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="zerImport()">Import selected</button>`;
 }
+function zKey(n){ return (n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function zerImport(){
   const zerOwner = FW.view === 'renuka' ? 'renuka' : 'nagendra';
   const picked = [...document.querySelectorAll('#zer-list input[type=checkbox]:checked')].map(c => zerRows[+c.dataset.i]);
   if (!picked.length) { toast('Select at least one holding'); return; }
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, removed = 0;
   picked.forEach(r => {
-    const ex = db.assets.find(a => (a.name || '').toLowerCase() === r.name.toLowerCase() && (a.platform || '') === 'Zerodha' && ownerOf(a) === zerOwner);
-    if (ex) { ex.value = r.value; ex.cat = r.cat; updated++; }
-    else { db.assets.push({ id: uid(), name: r.name, value: r.value, cat: r.cat, platform: 'Zerodha', owner: zerOwner }); added++; }
+    const key = zKey(r.name);
+    // same holding = same name (ignoring spaces, case and punctuation) and same owner
+    const same = db.assets.filter(a => zKey(a.name) === key && ownerOf(a) === zerOwner && (!a.platform || a.platform === 'Zerodha'));
+    if (same.length) {
+      const keep = same[0];
+      keep.name = r.name; keep.value = r.value; keep.cat = r.cat; keep.platform = 'Zerodha'; keep.owner = zerOwner;
+      updated++;
+      const extra = same.slice(1);
+      if (extra.length) { db.assets = db.assets.filter(a => !extra.includes(a)); removed += extra.length; }
+    } else {
+      db.assets.push({ id: uid(), name: r.name, value: r.value, cat: r.cat, platform: 'Zerodha', owner: zerOwner });
+      added++;
+    }
   });
   save(); closeSheet(); render();
-  toast(`${added} added, ${updated} updated`);
+  toast(`${added} added, ${updated} updated${removed ? ', ' + removed + ' duplicate removed' : ''}`);
 }
 </script>
 <style id="zer-btn-style">
