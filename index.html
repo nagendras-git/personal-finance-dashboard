@@ -339,7 +339,7 @@ function bucketsHTML(){
     return seg;
   }).join('');
   const remain = (base - total) / base * C;
-  const missing = remain > 0 ? `<circle cx="70" cy="70" r="${R}" fill="none" stroke="#2a2a33" stroke-width="16" stroke-dasharray="${remain} ${C}" stroke-dashoffset="${-off}"/>` : '';
+  const missing = remain > 0 ? `<circle cx="70" cy="70" r="${R}" fill="none" class="bk-rem" stroke-width="16" stroke-dasharray="${remain} ${C}" stroke-dashoffset="${-off}"/>` : '';
   const donut = `<div class="bk-donut">
       <svg viewBox="0 0 140 140" width="150" height="150" style="transform:rotate(-90deg)">${arcs}${missing}</svg>
       <div class="bk-center"><b>${fmt(total)}</b><span>${pctLabel(total / EFT * 100)} of ${fmt(EFT)}</span></div>
@@ -868,6 +868,38 @@ render();
 .bk-lg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted, #8a8aa3); }
 .bk-lg i { width:9px; height:9px; border-radius:3px; display:inline-block; flex:none; }
 .bk-lg b { color:var(--text1, #f4f4fa); font-weight:600; }
+</style>
+
+<style id="bucket-light">
+/* Light mode: the app is light when data-theme="light", or when the phone is set to light and data-theme is not "dark" */
+html[data-theme="light"] .bk-card { background:#ffffff; border-color:#e5e7eb; }
+html[data-theme="light"] .bk-title { color:#6b7280; }
+html[data-theme="light"] .bk-name, .bk-top { color:#111827; }
+html[data-theme="light"] .bk-pct { color:#0A84FF; }
+html[data-theme="light"] .bk-track { background:#e5e7eb; }
+html[data-theme="light"] .bk-track i { background:#0A84FF; }
+html[data-theme="light"] .bk-sub { color:#6b7280; }
+html[data-theme="light"] .bk-center b { color:#111827; }
+html[data-theme="light"] .bk-center span { color:#6b7280; }
+html[data-theme="light"] .bk-rem { stroke:#e5e7eb; }
+html[data-theme="light"] .bk-lg { color:#4b5563; }
+html[data-theme="light"] .bk-lg b { color:#111827; }
+html[data-theme="light"] .bk-left .mico { border-color:#d1d5db; color:#4b5563; }
+@media (prefers-color-scheme: light) {
+html:not([data-theme="dark"]) .bk-card { background:#ffffff; border-color:#e5e7eb; }
+html:not([data-theme="dark"]) .bk-title { color:#6b7280; }
+html:not([data-theme="dark"]) .bk-name, .bk-top { color:#111827; }
+html:not([data-theme="dark"]) .bk-pct { color:#0A84FF; }
+html:not([data-theme="dark"]) .bk-track { background:#e5e7eb; }
+html:not([data-theme="dark"]) .bk-track i { background:#0A84FF; }
+html:not([data-theme="dark"]) .bk-sub { color:#6b7280; }
+html:not([data-theme="dark"]) .bk-center b { color:#111827; }
+html:not([data-theme="dark"]) .bk-center span { color:#6b7280; }
+html:not([data-theme="dark"]) .bk-rem { stroke:#e5e7eb; }
+html:not([data-theme="dark"]) .bk-lg { color:#4b5563; }
+html:not([data-theme="dark"]) .bk-lg b { color:#111827; }
+html:not([data-theme="dark"]) .bk-left .mico { border-color:#d1d5db; color:#4b5563; }
+}
 </style>
 </body>
 </html>
