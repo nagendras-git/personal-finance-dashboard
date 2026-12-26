@@ -874,7 +874,7 @@ render();
 /* Light mode: the app is light when data-theme="light", or when the phone is set to light and data-theme is not "dark" */
 html[data-theme="light"] .bk-card { background:#ffffff; border-color:#e5e7eb; }
 html[data-theme="light"] .bk-title { color:#6b7280; }
-html[data-theme="light"] .bk-name, .bk-top { color:#111827; }
+html[data-theme="light"] .bk-name { color:#111827; }
 html[data-theme="light"] .bk-pct { color:#0A84FF; }
 html[data-theme="light"] .bk-track { background:#e5e7eb; }
 html[data-theme="light"] .bk-track i { background:#0A84FF; }
@@ -900,6 +900,13 @@ html:not([data-theme="dark"]) .bk-lg { color:#4b5563; }
 html:not([data-theme="dark"]) .bk-lg b { color:#111827; }
 html:not([data-theme="dark"]) .bk-left .mico { border-color:#d1d5db; color:#4b5563; }
 }
+</style>
+<style id="light-overlay">
+/* Light mode: a stronger dim behind pop-ups, so the page behind does not show through */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .sheet-wrap { background: rgba(15,23,42,.55); }
+}
+[data-theme="light"] .sheet-wrap { background: rgba(15,23,42,.55); }
 </style>
 </body>
 </html>
