@@ -913,5 +913,15 @@ html:not([data-theme="dark"]) .bk-left .mico { border-color:#d1d5db; color:#4b55
 .bk-donut svg { width:150px !important; height:150px !important; }
 .bk-rem { stroke:var(--line) !important; }
 </style>
+<style id="tap-fix">
+/* Section headers: no blue tap flash on Android, no text selection or jitter on iPhone */
+summary, details, .sec, .sec-hdr, .sec-hdr-card, .sec-link, button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+summary:focus, summary:focus-visible { outline: none; }
+.sec summary::after { will-change: auto; }
+</style>
 </body>
 </html>
